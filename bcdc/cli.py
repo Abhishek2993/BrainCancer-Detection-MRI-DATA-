@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 DEFAULT_CONFIG = {
-    "data": {"dataset_path": None, "split_csv": "outputs/split.csv", "dup_hamming": 4,
+    "data": {"dataset_path": None, "split_csv": "outputs/split.csv", "dup_candidate_bits": 10, "dup_min_corr": 0.98,
              "val_frac": 0.15, "test_frac": 0.15, "split_seed": 42},
     "model": {"backbone": "mobilenet_v2", "img_size": [224, 224], "weights": "imagenet"},
     "training": {"seeds": [0, 1, 2], "batch_size": 32, "head_epochs": 15, "head_lr": 1e-3,
@@ -57,7 +57,8 @@ def resolve_dataset(path=None):
 def cmd_split(args):
     from .split import make_split
     data = resolve_dataset(args.data)
-    _, stats = make_split(data, args.out, args.dup_hamming, args.val_frac, args.test_frac, args.seed)
+    _, stats = make_split(data, args.out, args.dup_candidate_bits, args.dup_min_corr, args.val_frac,
+                          args.test_frac, args.seed)
     print(json.dumps(stats, indent=2, default=str))
 
 
@@ -82,7 +83,8 @@ def cmd_train(args):
     split_csv = Path(d["split_csv"])
     if not split_csv.exists():
         print("No split found; creating", split_csv)
-        make_split(data, split_csv, d["dup_hamming"], d["val_frac"], d["test_frac"], d["split_seed"])
+        make_split(data, split_csv, d["dup_candidate_bits"], d["dup_min_corr"], d["val_frac"], d["test_frac"],
+                   d["split_seed"])
     split = load_split(split_csv, data)
     if not (out / "split.csv").exists():              # keep the split next to the models (used by calibrate)
         split[["path", "cls", "label", "group", "split"]].to_csv(out / "split.csv", index=False)
@@ -175,7 +177,8 @@ def main(argv=None):
     s = sub.add_parser("split", help="audit the dataset and write a leakage-aware split.csv")
     s.add_argument("--data", help="dataset folder (class sub-folders); omit to download from Kaggle")
     s.add_argument("--out", default="outputs/split.csv")
-    s.add_argument("--dup-hamming", type=int, default=4)
+    s.add_argument("--dup-candidate-bits", type=int, default=10, help="dHash distance for candidate pairs")
+    s.add_argument("--dup-min-corr", type=float, default=0.98, help="thumbnail correlation to confirm a duplicate")
     s.add_argument("--val-frac", type=float, default=0.15)
     s.add_argument("--test-frac", type=float, default=0.15)
     s.add_argument("--seed", type=int, default=42)

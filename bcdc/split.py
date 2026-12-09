@@ -1,8 +1,16 @@
 """Data audit and leakage-aware train/val/test split (the Phase 0 notebook logic as a library).
 
-Exact duplicates (MD5) and near-duplicates (64-bit dHash within ``max_bits`` across all 8
-flips/rotations) are merged into groups. Groups that span two classes are dropped as label
-conflicts. The remaining groups are split, stratified by class, so no group crosses splits.
+Exact duplicates (MD5) and near-duplicates are merged into groups; groups that span two classes
+are dropped as label conflicts; the remaining groups are split, stratified by class, so no group
+crosses splits.
+
+Near-duplicates need two signals. A 64-bit dHash within ``candidate_bits`` (across all 8
+flips/rotations) only nominates a *candidate* pair; the pair counts as a duplicate when its 32x32
+thumbnails also correlate at ``min_corr`` or more (again across flips/rotations). The hash alone
+is too coarse for MRI: on the Kaggle dataset, thousands of different slices are within 4 bits of
+each other, and transitive grouping chained them into one group of 2,126 images across all three
+classes. With the correlation check, every confirmed pair there is an exact copy up to a flip or
+rotation, and no pair crosses classes.
 """
 from __future__ import annotations
 
@@ -15,7 +23,7 @@ import pandas as pd
 from PIL import Image
 from sklearn.model_selection import train_test_split
 
-from .data import IMG_EXTS, dihedral_hashes, popcount64
+from .data import IMG_EXTS, dihedral_hashes, popcount64, thumbnail_variants
 
 
 class _UnionFind:
@@ -35,7 +43,8 @@ class _UnionFind:
 
 
 def audit(dataset_path) -> pd.DataFrame:
-    """One row per readable image: path, class, label, mode, size, md5 and dihedral hashes."""
+    """One row per readable image: path, class, label, mode, size, md5, dihedral hashes and
+    dihedral 32x32 thumbnails."""
     dataset_path = Path(dataset_path)
     classes = sorted(d.name for d in dataset_path.iterdir() if d.is_dir() and not d.name.startswith("."))
     records = []
@@ -47,16 +56,18 @@ def audit(dataset_path) -> pd.DataFrame:
             try:
                 with Image.open(io.BytesIO(raw)) as im:
                     mode, size = im.mode, im.size
-                    hashes = dihedral_hashes(im.convert("L"))
+                    im_l = im.convert("L")
+                    hashes, thumbs = dihedral_hashes(im_l), thumbnail_variants(im_l)
             except Exception:
                 continue
             records.append(dict(path=str(f), cls=cls, label=label, mode=mode, width=size[0], height=size[1],
-                                md5=hashlib.md5(raw).hexdigest(), hashes=hashes))
+                                md5=hashlib.md5(raw).hexdigest(), hashes=hashes, thumbs=thumbs))
     return pd.DataFrame(records)
 
 
-def group_duplicates(df: pd.DataFrame, max_bits: int = 4, chunk: int = 64) -> tuple[pd.DataFrame, dict]:
-    """Adds a ``group`` column. Returns (df, stats)."""
+def group_duplicates(df: pd.DataFrame, candidate_bits: int = 10, min_corr: float = 0.98,
+                     chunk: int = 64) -> tuple[pd.DataFrame, dict]:
+    """Adds a ``group`` column (exact copies + confirmed near-duplicates). Returns (df, stats)."""
     n = len(df)
     uf = _UnionFind(n)
     for _, idx in df.groupby("md5").indices.items():
@@ -64,14 +75,19 @@ def group_duplicates(df: pd.DataFrame, max_bits: int = 4, chunk: int = 64) -> tu
             uf.union(idx[0], j)
     orig = np.array([h[0] for h in df["hashes"]], dtype=np.uint64)
     allh = np.array(df["hashes"].tolist(), dtype=np.uint64)
+    thumbs = np.stack(df["thumbs"].tolist()).astype(np.float32)          # (n, 8, d)
     pairs = set()
     for start in range(0, n, chunk):
         dist = popcount64(np.bitwise_xor(orig[start:start + chunk, None, None], allh[None])).min(axis=2)
-        for r, j in zip(*np.nonzero(dist <= max_bits)):
-            i, j = start + int(r), int(j)
-            if i != j:
-                uf.union(i, j)
-                pairs.add((min(i, j), max(i, j)))
+        r, j = np.nonzero(dist <= candidate_bits)
+        i = start + r
+        keep = i != j
+        i, j = i[keep], j[keep]
+        if len(i):
+            corr = np.einsum("pd,pvd->pv", thumbs[i, 0], thumbs[j]).max(axis=1)   # best over flips/rotations
+            for a, b in zip(i[corr >= min_corr], j[corr >= min_corr]):
+                uf.union(int(a), int(b))
+                pairs.add((min(int(a), int(b)), max(int(a), int(b))))
     df = df.copy()
     df["group"] = [uf.find(i) for i in range(n)]
     n_classes = df.groupby("group")["label"].nunique()
@@ -96,10 +112,10 @@ def grouped_split(df: pd.DataFrame, val_frac=0.15, test_frac=0.15, seed=42) -> p
     return clean
 
 
-def make_split(dataset_path, out_csv, max_bits=4, val_frac=0.15, test_frac=0.15, seed=42):
+def make_split(dataset_path, out_csv, candidate_bits=10, min_corr=0.98, val_frac=0.15, test_frac=0.15, seed=42):
     """Audit + group + split, written in the same format as the Phase 0 notebook's split.csv."""
     dataset_path = Path(dataset_path)
-    df, stats = group_duplicates(audit(dataset_path), max_bits)
+    df, stats = group_duplicates(audit(dataset_path), candidate_bits, min_corr)
     clean = grouped_split(df, val_frac, test_frac, seed)
     out = clean[["path", "cls", "label", "group", "split"]].copy()
     out["path"] = [str(Path(p).relative_to(dataset_path)) for p in out["path"]]

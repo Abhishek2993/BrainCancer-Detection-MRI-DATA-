@@ -256,3 +256,25 @@ tracking: {{backend: local, run_name: t}}
     meta = json.loads((tmp_path / "out" / "model_meta.json").read_text())
     assert meta["backbone"] == "mobilenet_v3_small" and (tmp_path / "out" / "models" / "seed_0.keras").exists()
     assert (tmp_path / "out" / "split.csv").exists() and (tmp_path / "runs" / "t" / "metrics.jsonl").exists()
+
+
+def test_similar_but_different_images_are_not_grouped(tmp_path):
+    """Regression test: different scans that only look alike (same anatomy, different detail) must not
+    be chained into one group. A hash-only rule did that on the real dataset."""
+    from bcdc.split import audit, group_duplicates
+    rng = np.random.default_rng(3)
+    yy, xx = np.mgrid[:96, :96]
+    disk = ((yy - 48) ** 2 + (xx - 48) ** 2) < 40 ** 2                  # shared "head" outline, as in MRI slices
+    root = tmp_path / "d"
+    for k, c in enumerate(CLASSES):
+        (root / c).mkdir(parents=True)
+        for i in range(10):
+            field = np.asarray(Image.fromarray(rng.uniform(0, 255, (6, 6)).astype(np.uint8))
+                               .resize((96, 96), Image.BICUBIC), dtype=float)   # each scan's own structure
+            a = disk * (90 + 0.6 * field) + rng.normal(0, 8, (96, 96))
+            Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(root / c / f"{i}.png")
+    img = Image.open(root / "brain_glioma" / "0.png")
+    img.transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(root / "brain_glioma" / "0_flipped.png")   # a real copy
+    df, stats = group_duplicates(audit(root))
+    sizes = df.groupby("group").size()
+    assert sizes.max() == 2 and stats["near_duplicate_pairs"] == 1 and stats["conflict_groups"] == 0

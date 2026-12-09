@@ -32,7 +32,7 @@
 - **Kaggle *Brain Cancer MRI* dataset** (`orvile/brain-cancer-mri-dataset`): 6,056 2D MRI images in 3 folders: `brain_glioma`, `brain_menin` and `brain_tumor`.
 - The `brain_tumor` label's tumour type is **not documented** by the source, and it is shown as "Brain tumour (unspecified type)".
 - **No patient IDs, no demographics, no scanner metadata** are provided. The dataset's demographic make-up (age, sex, ethnicity) is therefore **unknown**, and performance across groups **cannot be assessed**.
-- **Preprocessing:** a duplicate audit (MD5 plus dHash across flips and rotations). Near-duplicates are grouped, and each group is kept entirely in train, validation or test, about 70 / 15 / 15. Label conflicts are dropped.
+- **Preprocessing:** a duplicate audit: MD5 for exact copies, and near-duplicates confirmed by 32×32 thumbnail correlation ≥ 0.98 across flips and rotations, with a dHash as a fast candidate filter. Near-duplicates are grouped, and each group is kept entirely in train, validation or test, about 70 / 15 / 15. Label conflicts are dropped.
 
 ## Evaluation data
 

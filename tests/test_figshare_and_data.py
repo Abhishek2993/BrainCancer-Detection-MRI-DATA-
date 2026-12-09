@@ -72,3 +72,47 @@ def test_thumbnail_match_finds_rotated_copy():
     rotated_copy = refs[1].transpose(Image.Transpose.ROTATE_90).resize((300, 300))   # rotated + rescaled
     best, which = best_thumbnail_match(np.stack([thumbnail(rotated_copy)]), ref_v)
     assert which[0] == 1 and best[0] > 0.99
+
+
+def test_download_uses_api_file_list_and_extracts(tmp_path, monkeypatch):
+    """download() lists the archives through the Figshare API, fetches each one, checks its size,
+    skips archives already present, and extracts them."""
+    import io
+    import json as _json
+
+    src = tmp_path / "src"
+    src.mkdir()
+    img = np.zeros((20, 20), np.int16)
+    img[5:9, 5:9] = 500
+    archives = {}
+    for k, label in enumerate([1, 2]):
+        write_fake_mat(src / f"{k + 1}.mat", label, f"MR{k}", img, img > 0)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.write(src / f"{k + 1}.mat", f"{k + 1}.mat")
+        archives[f"brainTumorDataPublic_part{k}.zip"] = buf.getvalue()
+    api = {"files": [{"name": n, "download_url": f"https://dl/{n}", "size": len(b)} for n, b in archives.items()]
+                    + [{"name": "cvind.mat", "download_url": "https://dl/cvind", "size": 5}]}
+    calls = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=None):
+        url = req.full_url
+        calls.append(url)
+        if url == figshare.FIGSHARE_API:
+            return Resp(_json.dumps(api).encode())
+        return Resp(archives[url.rsplit("/", 1)[1]])
+
+    monkeypatch.setattr(figshare.urllib.request, "urlopen", fake_urlopen)
+    dest = figshare.download(tmp_path / "fs")
+    assert sorted(p.name for p in figshare._mat_files(dest)) == ["1.mat", "2.mat"]
+    assert not any("cvind" in c for c in calls)                    # only image archives are fetched
+    n_calls = len(calls)
+    figshare.download(tmp_path / "fs")                             # already extracted: no new downloads
+    assert len(calls) == n_calls

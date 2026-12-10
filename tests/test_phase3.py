@@ -278,3 +278,11 @@ def test_similar_but_different_images_are_not_grouped(tmp_path):
     df, stats = group_duplicates(audit(root))
     sizes = df.groupby("group").size()
     assert sizes.max() == 2 and stats["near_duplicate_pairs"] == 1 and stats["conflict_groups"] == 0
+
+
+def test_report_for_empty_prediction_set_says_uncertain():
+    pred = Prediction(rejected=False, probabilities={"brain_glioma": 0.5, "brain_menin": 0.3, "brain_tumor": 0.2},
+                      top_class="brain_glioma", top_probability=0.5, prediction_set=[], coverage_target=0.9)
+    md = build_report(pred, {"brain_glioma": "Glioma"})["markdown"]
+    assert "uncertain about this image" in md and "prediction set is empty" in md
+    assert "contains only this label" not in md

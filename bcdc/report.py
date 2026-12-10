@@ -61,10 +61,18 @@ def build_report(pred: Prediction, display_names: dict | None = None, k_per_clas
                   "or MRI slices that look very different from the training data.", "", f"_{DISCLAIMER}_"]
         return {"markdown": "\n".join(lines), "citations": [], "passages": []}
 
-    pset = pred.prediction_set or [pred.top_class]
+    pset = list(pred.prediction_set)
     pct = int(round(100 * (pred.coverage_target or 0.9)))
     labels = [name(c, c) or c for c in pset]
-    if len(pset) == 1:
+    if not pset:
+        # Empty conformal set: no label is plausible enough at this coverage level. Say so plainly
+        # instead of falling back to the top class.
+        lines.append(f"The software is **uncertain about this image**: its {pct}% prediction set is empty, meaning "
+                     f"no label reached the confidence the set requires. The highest probability is "
+                     f"{name(pred.top_class, pred.top_class)} at {100 * pred.top_probability:.0f}%, which should "
+                     f"not be read as a result.")
+        pset = [pred.top_class]   # background below still describes the most likely class
+    elif len(pset) == 1:
         lines.append(f"The software's output is most consistent with **{labels[0]}** "
                      f"({100 * pred.top_probability:.0f}% calibrated probability). Its {pct}% prediction set "
                      f"contains only this label.")

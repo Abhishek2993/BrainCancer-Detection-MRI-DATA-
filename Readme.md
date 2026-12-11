@@ -218,54 +218,93 @@ Pre-built images are published by CI to `ghcr.io/abhishek2993/bcdc-api` (`latest
 
 ## Results
 
-> **Not yet reported.** Numbers will be added after the first full GPU run of the notebooks. Phase 0 writes `outputs/results_summary.md`, Phase 1 writes `outputs/phase1/results_phase1.md`, Phase 2 writes `outputs/phase2/results_phase2.md`, and the device script writes `device_results.json`. Paste them here.
+All numbers below come from the first end-to-end run of the notebooks, on CPU only (4 vCPUs, no GPU), with TensorFlow 2.22 and Python 3.13. Phase 0 ran on 2026-12-09 at commit `3cd8462`; Phase 1 ran on 2026-12-11 at commit `33bcb31`. The raw results files, executed notebooks and figures are in [`results/`](results/), and a second run of Phase 1 reproduced every number exactly.
 
-**Phase 0** (internal test set, mean ± std over seeds):
+> **How to read these numbers.** The internal test set comes from the same Kaggle dataset as the training data and has no patient IDs, so internal scores may be optimistic. The Figshare external test is the more realistic estimate, and it is much lower.
+
+### Data
+
+- **Kaggle *Brain Cancer MRI* dataset:** 6,056 images in 3 classes (glioma 2,004, meningioma 2,004, `brain_tumor` 2,048), all 512×512.
+- **Duplicate audit:** 44 exact duplicate files and 57 confirmed near-duplicate pairs (copies up to a flip or rotation), grouped into 6,011 groups. No group spans two classes, so no image was dropped.
+- **Split** (by duplicate group, stratified by class): **4,246 train / 906 validation / 904 test.**
+
+### Phase 0: single MobileNetV2 models (internal test set, 904 images, mean ± std over 3 seeds)
 
 | Metric | Value |
 |---|---|
-| Accuracy (%) | — |
-| Balanced accuracy (%) | — |
-| Macro-F1 (%) | — |
-| Macro AUROC (one-vs-rest) | — |
-| ECE before → after temperature scaling | — |
+| Accuracy (%) | 95.9 ± 0.8 |
+| Balanced accuracy (%) | 95.9 ± 0.8 |
+| Macro-F1 (%) | 95.9 ± 0.8 |
+| Macro AUROC (one-vs-rest) | 0.997 ± 0.001 |
+| ECE before → after temperature scaling | 0.017 ± 0.003 → 0.022 ± 0.005 |
 
 | Class | Sensitivity (%) | Specificity (%) | Precision (%) | AUROC |
 |---|---|---|---|---|
-| Glioma | — | — | — | — |
-| Meningioma | — | — | — | — |
-| Brain tumour (unspecified type) | — | — | — | — |
+| Glioma | 97.8 ± 0.7 | 99.6 ± 0.7 | 99.2 ± 1.3 | 0.999 ± 0.000 |
+| Meningioma | 90.8 ± 1.5 | 98.8 ± 0.7 | 97.4 ± 1.4 | 0.993 ± 0.001 |
+| Brain tumour (unspecified type) | 99.2 ± 0.8 | 95.5 ± 0.6 | 91.8 ± 1.1 | 0.998 ± 0.001 |
 
-**Phase 1** (headline numbers):
+- **Most errors are meningiomas predicted as `brain_tumor`** (23 of 301 for the selected seed), so meningioma is the weakest class. See the [confusion matrix](results/phase0/figures/confusion_matrix.png).
+- **Temperature scaling did not improve calibration here.** The models were already well calibrated on the test set (ECE 0.017), and the temperatures fitted on validation data made test ECE slightly worse.
+- **The [training curves](results/phase0/figures/training_curves.png) show overfitting during fine-tuning** (training accuracy close to 100%, validation 93–96%). Early stopping on validation loss limits it.
 
-| | Internal test | Figshare (external) |
-|---|---|---|
-| Ensemble accuracy (glioma + meningioma) | — | — |
-| Glioma sensitivity | — | — |
-| Conformal coverage at 90% target (class-conditional) | — | — |
-| Average prediction-set size | — | — |
-| OOD: grayscale CIFAR-10 accepted (Mahalanobis) | — | n/a |
-| Legitimate scans wrongly rejected by OOD gate | — | — |
-| Grad-CAM pointing game (vs centre-prior baseline) | n/a | — |
+### Phase 1: ensemble, conformal prediction, external validation, OOD, Grad-CAM
 
-**Phase 2** (internal test set; latency on the Colab CPU and on a Raspberry Pi):
+**Deep ensemble of the 3 seed models (internal test set, 904 images)**
 
-| Variant | Accuracy | Glioma sensitivity | ECE | Conformal coverage / set size | Size (MB) | Latency, Colab CPU (ms) | Latency, Raspberry Pi (ms) |
-|---|---|---|---|---|---|---|---|
-| MobileNetV2 FP32 | — | — | — | — | — | — | — |
-| MobileNetV2 INT8 | — | — | — | — | — | — | — |
-| MobileNetV3-Small INT8 | — | — | — | — | — | — | — |
-| EfficientNetB0 INT8 | — | — | — | — | — | — | — |
-| ConvNeXt-Tiny FP16 | — | — | — | — | — | — | — |
+| | Accuracy | Macro-F1 | NLL | ECE |
+|---|---|---|---|---|
+| Ensemble (3 × MobileNetV2) | 96.3% | 96.3% | 0.110 | 0.013 |
+| Best single model | 96.9% | 96.9% | 0.106 | 0.014 |
 
-| Federated (4 hospitals) | Accuracy | Glioma sensitivity | Communication (MB) |
+**Selective classification:** if the 10% least confident cases are referred to a human, the error on the remaining cases falls from 3.65% to 1.35% ([risk–coverage curve](results/phase1/figures/risk_coverage.png)).
+
+**Conformal prediction** (class-conditional LAC, 90% target, calibrated on one half of the validation set):
+
+- **Coverage 91.0%,** average set size 0.93.
+- **Per class:** glioma 91.3%, meningioma 96.3%, `brain_tumor` 85.5% (below target).
+- **7.0% of sets are empty** (no label is confident enough). Reports present these as "uncertain".
+
+**External validation on Figshare** (Cheng et al.; 2,132 glioma/meningioma slices from 171 patients; 2 slices that copied training images were excluded):
+
+| Glioma + meningioma cases | Internal test | Figshare, per slice | Figshare, per patient |
 |---|---|---|---|
-| Centralised | — | — | 0 |
-| FedAvg (non-IID) | — | — | — |
-| FedProx (non-IID) | — | — | — |
-| Local only (non-IID, mean) | — | — | 0 |
+| Accuracy (3-way prediction) | 94.7% | **77.8%** | 83.0% |
+| Glioma sensitivity | 98.0% | 82.9% | 80.9% |
+| Meningioma sensitivity | 91.4% | **67.5%** | 85.4% |
+| Glioma-vs-meningioma AUROC | 0.999 | 0.943 | 0.930 |
+| ECE | 0.027 | 0.072 | 0.127 |
+| Conformal coverage (90% target) | 93.8% | **71.9%** | 72.5% |
 
-**About the earlier 92.9% figure:** a previous version reported 92.9% *validation* accuracy. That number came from a frozen MobileNetV2 trained for only 3 epochs, with a random image-level split (duplicates could leak between train and validation), the wrong input scaling, and no held-out test set. It has been withdrawn and shouldn't be compared with the new results.
+- **Performance drops substantially on data from another hospital,** and the conformal coverage guarantee does not hold under this dataset shift.
+- **Image orientation explains a large part of the drop** (diagnostic check only; the models were not changed). Rotating the Figshare slices by 90° or 270° raises external accuracy to 86.9% / 87.5% and meningioma sensitivity to 88.6% / 93.5%. The two datasets store slices in different orientations, and the model has partly learned orientation as a shortcut. Training with 90° rotations is the planned fix.
+- **Figshare pituitary tumours** (a type absent from training) were predicted as `brain_tumor` in 96.5% of cases. This hints, but does not prove, that the undocumented class is mostly pituitary tumours.
+
+**Out-of-distribution rejection** (Mahalanobis distance on backbone features; the threshold keeps 95% of validation images):
+
+| Input | Result |
+|---|---|
+| CIFAR-10 photos (colour and grayscale), Gaussian noise | 0% accepted (AUROC 1.000) |
+| Figshare pituitary slices (unseen tumour type) | 0% accepted |
+| **Figshare glioma/meningioma slices (should be accepted)** | **5.1% accepted** |
+| Internal test images (should be accepted) | 5.8% wrongly rejected |
+
+The gate reliably rejects non-MRI inputs, but it also rejects about 95% of valid scans from another hospital. It detects *dataset shift*, not just "not a brain MRI", so it is not usable as-is for new sites.
+
+**Grad-CAM vs radiologist tumour masks** (600 Figshare slices; [examples](results/phase1/figures/gradcam_examples.png)):
+
+| | Pointing game | Energy in mask | IoU (area-matched) |
+|---|---|---|---|
+| Grad-CAM | 0.143 | 0.044 | 0.052 |
+| Centre-prior baseline | 0.218 | 0.045 | 0.078 |
+| Random baseline | 0.043 | 0.021 | 0.011 |
+
+**Negative result:** on external data the heatmaps beat a random map but **not** a centre-prior baseline, so they don't show that the model's evidence lies on the tumour.
+
+### Phase 2: edge deployment and federated learning
+
+> **Not yet reported.** Phase 2 is still running.
+
 
 ---
 
@@ -313,9 +352,11 @@ python -m pytest tests
 - **External validation covers 2 of 3 classes.** Figshare has no `brain_tumor` class, and the training data has no pituitary class.
 - **Figshare slices are converted** from raw MRI intensities to 8-bit with a per-slice percentile window. Part of any external performance drop may come from this conversion.
 - **The cross-dataset duplicate check catches copied images, not shared patients.**
-- **Conformal guarantees assume exchangeability:** they hold for data like the calibration set. Phase 1 measures how coverage changes on the external dataset.
-- **OOD rejection is tested on examples, not proven.** It is not tested on, e.g., CT or X-ray images, and may also reject legitimate scans from new scanners.
-- **Grad-CAM is coarse** (a 7×7 map). Good localisation shows the model *uses* the tumour region, not *how* it decides.
+- **Conformal guarantees assume exchangeability:** they hold for data like the calibration set. On Figshare, coverage fell from the 90% target to 71.9%. Internally, the `brain_tumor` class was under-covered (85.5%) and 7.0% of prediction sets were empty.
+- **The OOD gate rejects most scans from a new hospital.** It accepted only 5.1% of valid Figshare glioma/meningioma slices, so it flags dataset shift rather than only non-MRI inputs. It was also tested on examples only, not on, e.g., CT or X-ray images.
+- **Grad-CAM did not beat a centre-prior baseline** on Figshare tumour masks, so the heatmaps are not evidence that the model looks at the tumour. The map is also coarse (7×7).
+- **Orientation shortcut.** External accuracy rises from 77.8% to 86.9–87.5% when the Figshare slices are rotated by 90° or 270°, so the model partly relies on image orientation. The published models were not retrained to fix this.
+- **Temperature scaling did not help** on this data (test ECE 0.017 → 0.022), and fine-tuning overfits (training accuracy close to 100%).
 - **No healthy class.** The model always names a tumour type for images it accepts.
 - **2D slices only:** no 3D, multi-sequence MRI (T1, T1ce, T2, FLAIR).
 - **Phase 2 latency on Colab is only a ranking.** Edge claims rest on the Raspberry Pi / Jetson numbers from `run_on_device.py`.
@@ -336,17 +377,18 @@ python -m pytest tests
 - [x] Confusion matrix, per-class sensitivity and specificity, macro-F1, one-vs-rest AUROC
 - [x] Two-stage training (frozen head → fine-tune top blocks), early stopping, multi-seed mean ± std
 - [x] Temperature scaling and ECE
-- [ ] Publish the first full-run numbers in the Results table
+- [x] Publish the first full-run numbers in the Results table
 
-### Phase 1: Rigour 🔄 *(code complete; awaiting first full run)*
+### Phase 1: Rigour ✅ *(first full run 2026-12-11; follow-up items open)*
 - [x] **External validation** on the Figshare T1-contrast set (Cheng et al.), at image and patient level, with cross-dataset duplicate exclusion
 - [x] **Uncertainty:** deep ensemble with aleatoric/epistemic decomposition and selective classification (risk–coverage)
 - [x] **Conformal prediction** (LAC, APS, class-conditional) with coverage measured internally and under dataset shift
 - [x] **Out-of-distribution rejection** (MSP, energy, ensemble disagreement, Mahalanobis), tested on colour and grayscale natural images, noise and an unseen tumour type
 - [x] **Verified explainability:** Grad-CAM vs tumour masks (pointing game, energy-in-mask, IoU), compared against centre-prior and random baselines
-- [ ] Publish the Phase 1 numbers in the Results table
+- [x] Publish the Phase 1 numbers in the Results table
 - [ ] **Phase 1b: "no tumour" class** without dataset shortcuts: intensity normalisation, skull-stripping, and a check of whether the model can guess which dataset an image came from
-- [ ] Reduce the external performance drop (e.g. intensity standardisation, stronger augmentation), then re-measure
+- [ ] Remove the orientation shortcut found in Phase 1 (train with 90° rotations), then re-measure external validation
+- [ ] Reduce the remaining external performance drop (e.g. intensity standardisation), and make the OOD gate accept valid scans from new hospitals
 
 ### Phase 2: Headline direction: edge-efficient, trustworthy diagnosis 🔄 *(code complete; awaiting first full run)*
 - [x] Benchmark lightweight backbones: MobileNetV2, MobileNetV3-Small/Large, EfficientNetB0 (EfficientNet-Lite stand-in), ConvNeXt-Tiny

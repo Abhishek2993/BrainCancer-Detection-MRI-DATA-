@@ -2,7 +2,7 @@
 
 ### Trustworthy, edge-ready 3-class brain-tumour MRI classification: leakage-aware evaluation, external validation, calibrated uncertainty, conformal prediction, OOD rejection, verified explanations, INT8 edge deployment, federated learning, plus a CLI, REST API and demo with DICOM input and cited explanation reports
 
-[![tests](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/tests.yml/badge.svg)](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/tests.yml) [![docker](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/docker.yml/badge.svg)](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/docker.yml) ![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras%203-orange) ![Model](https://img.shields.io/badge/Models-MobileNet%20%7C%20EfficientNet%20%7C%20ConvNeXt-purple) ![Edge](https://img.shields.io/badge/Edge-TFLite%20%2F%20LiteRT%20INT8-teal) ![Platform](https://img.shields.io/badge/Platform-Google%20Colab-blue) ![Status](https://img.shields.io/badge/Status-Phase%203%20(product)-yellow) ![API](https://img.shields.io/badge/API-FastAPI-009688) ![Demo](https://img.shields.io/badge/Demo-Gradio-orange) ![License](https://img.shields.io/badge/License-MIT-green)
+[![tests](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/tests.yml/badge.svg)](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/tests.yml) [![docker](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/docker.yml/badge.svg)](https://github.com/Abhishek2993/BrainCancer-Detection-MRI-DATA-/actions/workflows/docker.yml) ![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras%203-orange) ![Model](https://img.shields.io/badge/Models-MobileNetV2%20%7C%20V3%20%7C%20EfficientNetB0-purple) ![Edge](https://img.shields.io/badge/Edge-TFLite%20%2F%20LiteRT%20INT8-teal) ![Platform](https://img.shields.io/badge/Platform-Google%20Colab-blue) ![Status](https://img.shields.io/badge/Status-results%20published%20(CPU%20run%2C%202026--12)-brightgreen) ![API](https://img.shields.io/badge/API-FastAPI-009688) ![Demo](https://img.shields.io/badge/Demo-Gradio-orange) ![License](https://img.shields.io/badge/License-MIT-green)
 
 | Notebook | Open |
 |---|---|
@@ -218,7 +218,7 @@ Pre-built images are published by CI to `ghcr.io/abhishek2993/bcdc-api` (`latest
 
 ## Results
 
-All numbers below come from the first end-to-end run of the notebooks, on CPU only (4 vCPUs, no GPU), with TensorFlow 2.22 and Python 3.13. Phase 0 ran on 2026-12-09 at commit `3cd8462`; Phase 1 ran on 2026-12-11 at commit `33bcb31`. The raw results files, executed notebooks and figures are in [`results/`](results/), and a second run of Phase 1 reproduced every number exactly.
+All numbers below come from the first end-to-end run of the notebooks, on CPU only (4 vCPUs, no GPU), with TensorFlow 2.22 and Python 3.13. Phase 0 ran on 2026-12-09 at commit `3cd8462`; Phases 1 and 2 ran on 2026-12-11 at commits `33bcb31` and `04df530`. The raw results files, executed notebooks and figures are in [`results/`](results/), and a second run of Phase 1 reproduced every number exactly.
 
 > **How to read these numbers.** The internal test set comes from the same Kaggle dataset as the training data and has no patient IDs, so internal scores may be optimistic. The Figshare external test is the more realistic estimate, and it is much lower.
 
@@ -303,23 +303,64 @@ The gate reliably rejects non-MRI inputs, but it also rejects about 95% of valid
 
 ### Phase 2: edge deployment and federated learning
 
-> **Not yet reported.** Phase 2 is still running.
+Ran on 2026-12-11 at commit `04df530`, on the same 4-vCPU CPU as above, in 166 minutes. **Each backbone was trained once (one seed)**, so differences of about 1 point between backbones may be noise (Phase 0's seed-to-seed standard deviation was 0.8 points). Latency is batch-1 on that cloud CPU with 1 thread. It ranks the variants, but it is **not** an edge-device measurement.
+
+**Backbones × TFLite precision** (internal test set, 904 images; conformal coverage at a 90% target, recalibrated for each variant):
+
+| Backbone | Precision | Accuracy | Glioma sensitivity | ECE | Coverage / set size | Coverage, reusing FP32 thresholds | Size (MB) | Latency (ms) |
+|---|---|---|---|---|---|---|---|---|
+| MobileNetV2 | FP32 | 95.4% | 97.0% | 0.018 | 91.2% / 0.942 | — | 8.92 | 6.7 |
+| MobileNetV2 | dynamic range | 96.0% | 96.0% | 0.022 | 91.4% / 0.941 | 90.6% | 2.55 | 9.7 |
+| MobileNetV2 | INT8 | 94.1% | 97.0% | 0.028 | 91.9% / 0.954 | 88.1% | 2.74 | 5.1 |
+| MobileNetV3-Small | FP32 | 93.9% | 92.7% | 0.017 | 91.6% / 0.935 | — | 3.78 | 1.5 |
+| MobileNetV3-Small | FP16 | 93.9% | 92.7% | 0.014 | 91.7% / 0.935 | 91.8% | 1.98 | 1.6 |
+| MobileNetV3-Small | INT8 | 75.2% | 51.3% | 0.141 | 91.6% / 1.144 | 35.7% | 1.25 | 7.5 † |
+| MobileNetV3-Large | FP32 | 97.6% | 97.7% | 0.010 | 90.7% / 0.914 | — | 11.96 | 6.4 |
+| **MobileNetV3-Large** | **FP16 (selected edge model)** | **97.7%** | **97.7%** | **0.010** | **91.0% / 0.915** | 91.2% | **6.09** | **5.0** |
+| MobileNetV3-Large | INT8 | 69.5% | 87.0% | 0.074 | 91.9% / 1.664 | 1.3% | 3.53 | 18.9 † |
+| EfficientNetB0 | FP32 | 90.9% | 95.0% | 0.011 | 92.5% / 0.983 | — | 16.10 | 15.6 |
+| EfficientNetB0 | INT8 | 81.7% | 97.0% | 0.021 | 89.8% / 1.020 | 84.3% | 4.95 | 7.5 |
+| ConvNeXt-Tiny | — | not run (too slow to train without a GPU) | | | | | | |
+| Any model on a Raspberry Pi / Jetson | — | **not yet run** | | | | | | |
+
+† XNNPACK could not run these INT8 models, so they fell back to slower built-in kernels.
+All 20 variants (including the Keras originals and the remaining FP16/dynamic models) are in [`results/phase2/variants.csv`](results/phase2/variants.csv), with the trade-off plot in [`tradeoffs.png`](results/phase2/figures/tradeoffs.png).
+
+- **Full INT8 quantisation is not safe by default.** It cost MobileNetV2 1.2 points of accuracy, but EfficientNetB0 lost 9.2, MobileNetV3-Small 18.7 and MobileNetV3-Large 28.1. FP16 and dynamic-range quantisation stayed within 1.7 points of FP32 for every backbone.
+- **Conformal thresholds must be recalibrated after quantisation.** Reusing the FP32 thresholds dropped coverage to 1.3% (MobileNetV3-Large INT8) and 35.7% (MobileNetV3-Small INT8). After recalibration, coverage was 89.8–93.4% for every variant.
+- **The selected edge model** (best validation accuracy within 100 ms on 1 thread) is MobileNetV3-Large FP16: 97.7% internal accuracy at 6.09 MB. It has **not** been validated on Figshare yet, so the Phase 1 orientation and dataset-shift problems may apply to it too.
+- **EfficientNetB0 was the weakest backbone** (90.9% FP32) with the shared training recipe.
+
+**Federated learning simulation** (MobileNetV2, 4 simulated hospitals, 15 rounds × 1 local epoch; internal test set):
+
+| Setting | Accuracy | Glioma sensitivity | ECE | Coverage / set size | Communication (MB) |
+|---|---|---|---|---|---|
+| Centralised (all data pooled) | 95.7% | 97.3% | 0.021 | 93.0% / 0.94 | 0 |
+| FedAvg, IID hospitals | 97.2% | 97.0% | 0.014 | 93.6% / 0.94 | 884.9 |
+| FedAvg, non-IID hospitals | 94.5% | 98.0% | 0.017 | 92.6% / 0.95 | 884.9 |
+| FedProx μ = 0.01, non-IID | 94.9% | 97.0% | 0.014 | 93.0% / 0.95 | 884.9 |
+| Local only, IID (mean of 4) | 93.1% | 93.1% | 0.025 | 93.0% / 0.98 | 0 |
+| Local only, non-IID (mean of 4) | 84.5% | 95.2% | 0.050 | 92.3% / 1.11 | 0 |
+
+- **Federated training recovered most of the accuracy lost by training alone.** With non-IID hospitals, FedAvg and FedProx reached 94.5% and 94.9%, compared with 84.5% on average for a hospital training alone. The smallest hospital (139 images) reached only 56.5% on its own ([per-hospital files](results/phase2/federated/)).
+- **Differences between centralised, FedAvg and FedProx are within noise.** Each setting is one run, scored after the last round, and validation accuracy moved by several points from round to round ([curves](results/phase2/figures/federated_curves.png)). FedAvg (IID) scoring above centralised is not evidence that federated training is better.
+- **The hospitals are a split of one dataset** (label skew only, not different scanners), and there is no secure aggregation or differential privacy.
 
 
 ---
 
 ## How to run
 
-1. Open **Phase 0** in Colab (badge above). Choose *Runtime → Change runtime type → **T4 GPU***, then *Run all* (about 30–60 minutes for 3 seeds). Allow Google Drive access when asked, so the models are saved to `MyDrive/BCDC/outputs`.
-2. Open **Phase 1** in Colab, with the same GPU setting, and *Run all* (about 20–40 minutes). It clones this repo for the `bcdc` package, loads the Phase 0 models from Drive, and downloads Figshare and CIFAR-10.
-3. Open **Phase 2** in Colab (T4 GPU) and *Run all*. Training five backbones and the federated runs take roughly 1.5–2.5 hours. Everything is saved to Drive as it finishes, so after a disconnect you can just *Run all* again.
+1. Open **Phase 0** in Colab (badge above). Choose *Runtime → Change runtime type → **T4 GPU***, then *Run all*. The published run took 63 minutes for 3 seeds on a 4-vCPU CPU without a GPU, so a T4 should be faster. Allow Google Drive access when asked, so the models are saved to `MyDrive/BCDC/outputs`.
+2. Open **Phase 1** in Colab, with the same GPU setting, and *Run all* (11 minutes on the same CPU). It clones this repo for the `bcdc` package, loads the Phase 0 models from Drive, and downloads Figshare and CIFAR-10.
+3. Open **Phase 2** in Colab (T4 GPU) and *Run all*. The published run trained four backbones plus the federated runs in 166 minutes on CPU, with ConvNeXt-Tiny left out (set `BCDC_BACKBONES=mobilenet_v2,mobilenet_v3_small,mobilenet_v3_large,efficientnet_b0` to do the same). ConvNeXt-Tiny needs a GPU. Everything is saved to Drive as it finishes, so after a disconnect you can just *Run all* again.
 4. **On a Raspberry Pi / Jetson:** copy `MyDrive/BCDC/outputs/phase2/bcdc_edge_bundle.zip` to the device, then:
    ```bash
    pip install numpy ai-edge-litert
    unzip bcdc_edge_bundle.zip && cd bcdc_edge_bundle
    python run_on_device.py --threads 4
    ```
-5. Paste `results_summary.md`, `phase1/results_phase1.md`, `phase2/results_phase2.md` and the device numbers into the Results section above.
+5. Each notebook writes its results to `outputs/` (`results_summary.md`, `phase1/results_phase1.md`, `phase2/results_phase2.md`; the device script writes `device_results.json`). The published files are in [`results/`](results/).
 
 All settings (seeds, split fractions, epochs, learning rates, duplicate thresholds, conformal α, OOD retention) are in each notebook's **Configuration** cell.
 
@@ -359,7 +400,8 @@ python -m pytest tests
 - **Temperature scaling did not help** on this data (test ECE 0.017 → 0.022), and fine-tuning overfits (training accuracy close to 100%).
 - **No healthy class.** The model always names a tumour type for images it accepts.
 - **2D slices only:** no 3D, multi-sequence MRI (T1, T1ce, T2, FLAIR).
-- **Phase 2 latency on Colab is only a ranking.** Edge claims rest on the Raspberry Pi / Jetson numbers from `run_on_device.py`.
+- **Phase 2 latency was measured on a cloud CPU, not on an edge device.** It only ranks the variants. No Raspberry Pi / Jetson run has been done yet.
+- **The selected edge model (MobileNetV3-Large FP16) has not been externally validated,** and full INT8 quantisation badly hurt the MobileNetV3 and EfficientNetB0 models.
 - **One training seed per backbone in Phase 2,** so small differences between backbones may be noise.
 - **EfficientNetB0 stands in for EfficientNet-Lite,** which isn't in `keras.applications` and is designed to quantise better.
 - **The federated learning is a single-machine simulation:** hospitals are a split of one dataset, and there's no secure aggregation or differential privacy.
@@ -390,8 +432,10 @@ python -m pytest tests
 - [ ] Remove the orientation shortcut found in Phase 1 (train with 90° rotations), then re-measure external validation
 - [ ] Reduce the remaining external performance drop (e.g. intensity standardisation), and make the OOD gate accept valid scans from new hospitals
 
-### Phase 2: Headline direction: edge-efficient, trustworthy diagnosis 🔄 *(code complete; awaiting first full run)*
-- [x] Benchmark lightweight backbones: MobileNetV2, MobileNetV3-Small/Large, EfficientNetB0 (EfficientNet-Lite stand-in), ConvNeXt-Tiny
+### Phase 2: Headline direction: edge-efficient, trustworthy diagnosis 🔄 *(first full run 2026-12-11; device run open)*
+- [x] Benchmark lightweight backbones: MobileNetV2, MobileNetV3-Small/Large, EfficientNetB0 (EfficientNet-Lite stand-in)
+- [ ] ConvNeXt-Tiny (code ready; not run, as it needs a GPU)
+- [x] Publish the Phase 2 numbers in the Results table
 - [x] TFLite export in FP32, FP16, dynamic-range and full INT8, with XNNPACK fallback detection
 - [x] Plot accuracy, calibration, conformal set size and latency against each other; Pareto front; conformal coverage under INT8 (reused vs recalibrated thresholds)
 - [x] Edge bundle + `run_on_device.py` benchmark (NumPy + LiteRT only)

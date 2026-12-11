@@ -1,6 +1,6 @@
 # Model card: BCDC brain-tumour MRI classifier
 
-*Following the structure of "Model Cards for Model Reporting" (Mitchell et al., 2019). Numbers marked "—" are filled in after the first full training run; see the README's Results section.*
+*Following the structure of "Model Cards for Model Reporting" (Mitchell et al., 2019). The numbers come from the first full run of the notebooks (Phase 0 on 2026-12-09, Phase 1 on 2026-12-11; CPU only, 4 vCPUs, TensorFlow 2.22). The raw files are in [`results/`](results/).*
 
 ## Model details
 
@@ -53,16 +53,27 @@ Accuracy is not enough for this task. Missing a glioma is costlier than a false 
 
 ## Quantitative analyses
 
-| | Internal test | External (Figshare) |
-|---|---|---|
-| Accuracy | — | — |
-| Glioma sensitivity | — | — |
-| Meningioma sensitivity | — | — |
-| ECE (after temperature scaling) | — | — |
-| Conformal coverage, 90% target | — | — |
-| Average prediction-set size | — | — |
+**Default model:** a deep ensemble of 3 MobileNetV2 seed models (Phase 1). Internal test: 904 held-out Kaggle images. External test: 2,132 Figshare glioma/meningioma slices from 171 patients. The external columns cover glioma and meningioma only, because Figshare has no `brain_tumor` class.
 
-Results are mean ± std over seeds for the internal test set. The full tables are written by the notebooks to `outputs/results_summary.md`, `outputs/phase1/results_phase1.md` and `outputs/phase2/results_phase2.md`.
+| | Internal test (all 3 classes) | Internal test (glioma + meningioma) | External, Figshare per slice | External, Figshare per patient |
+|---|---|---|---|---|
+| Accuracy | 96.3% | 94.7% | 77.8% | 83.0% |
+| Glioma sensitivity | — | 98.0% | 82.9% | 80.9% |
+| Meningioma sensitivity | — | 91.4% | 67.5% | 85.4% |
+| ECE | 0.013 | 0.027 | 0.072 | 0.127 |
+| Conformal coverage, 90% target | 91.0% | 93.8% | 71.9% | 72.5% |
+| Average prediction-set size | 0.93 | — | — | — |
+
+**Single models (Phase 0, internal test, mean ± std over 3 seeds):** accuracy 95.9 ± 0.8%, balanced accuracy 95.9 ± 0.8%, macro-F1 95.9 ± 0.8%, macro AUROC 0.997 ± 0.001. Sensitivity: glioma 97.8 ± 0.7%, meningioma 90.8 ± 1.5%, brain tumour (unspecified type) 99.2 ± 0.8%. ECE 0.017 ± 0.003 before and 0.022 ± 0.005 after temperature scaling.
+
+**Other findings**
+
+- **Orientation shortcut.** Rotating the Figshare slices by 90° or 270° raises external accuracy to 86.9% / 87.5%. The model partly relies on image orientation, which differs between the datasets.
+- **OOD gate.** It accepted 0% of CIFAR-10 photos, noise and Figshare pituitary slices, but also only 5.1% of valid Figshare glioma/meningioma slices, and it wrongly rejected 5.8% of internal test images. It flags dataset shift, so it rejects most scans from a new hospital.
+- **Grad-CAM.** Pointing game 0.143 against tumour masks, below a centre-prior baseline (0.218) and above random (0.043). The heatmaps do not show that the evidence lies on the tumour.
+- **Selective classification.** Referring the 10% least confident cases lowers the error on the rest from 3.65% to 1.35%.
+
+The full tables are in the README's Results section and in [`results/`](results/).
 
 ## Ethical considerations
 
@@ -75,8 +86,9 @@ Results are mean ± std over seeds for the internal test set. The full tables ar
 ## Caveats and recommendations
 
 - Internal scores may be **optimistic**, because different slices of the same patient can fall in both train and test (there are no patient IDs).
-- Expect a **performance drop on new hospitals and scanners**. The Figshare external test measures this for two classes.
+- Expect a **performance drop on new hospitals and scanners**. On Figshare, accuracy fell from 94.7% to 77.8% per slice for glioma and meningioma.
+- The model **partly relies on image orientation**. Rotating the external slices by 90° or 270° raised accuracy to 86.9% / 87.5%. Inputs should match the training orientation until the model is retrained with rotations.
 - Conformal coverage is only guaranteed for data like the calibration set. **Recalibrate** after changing the model (e.g. INT8 quantisation) or the data source.
-- The OOD gate has been tested on examples, not proven in general.
-- Grad-CAM shows *where* evidence is, not *how* the model decides.
+- The OOD gate has been tested on examples, not proven in general. It also rejects most valid scans from a new hospital (only 5.1% of Figshare glioma/meningioma slices accepted).
+- Grad-CAM shows *where* evidence is, not *how* the model decides. On Figshare it did not beat a centre-prior baseline, so it is not evidence that the model looks at the tumour.
 - **Recommended before any real-world study:** patient-level splits, multi-site external validation, a reader study with radiologists, subgroup analysis, and regulatory review.

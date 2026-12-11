@@ -1,0 +1,11 @@
+{
+  "alpha": 0.1,
+  "method": "lac",
+  "class_conditional": true,
+  "randomized": false,
+  "qhat": [
+    0.17227214574813843,
+    0.7506908774375916,
+    0.01806807518005371
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "members": [
+    "models/seed_0.keras",
+    "models/seed_1.keras",
+    "models/seed_2.keras"
+  ],
+  "temperature": 1.226398658255414
+}

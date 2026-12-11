@@ -1,0 +1,35 @@
+{
+  "class_names": [
+    "brain_glioma",
+    "brain_menin",
+    "brain_tumor"
+  ],
+  "display_names": {
+    "brain_glioma": "Glioma",
+    "brain_menin": "Meningioma",
+    "brain_tumor": "Brain tumour (unspecified type)"
+  },
+  "img_size": [
+    224,
+    224
+  ],
+  "input": "RGB pixels in [0, 255]; preprocessing is inside the model",
+  "temperature": 1.9121115245008604,
+  "seed": 1,
+  "seeds": {
+    "0": {
+      "temperature": 1.5410896141606958,
+      "val_loss": 0.18257857859134674
+    },
+    "1": {
+      "temperature": 1.9121115245008604,
+      "val_loss": 0.1630459874868393
+    },
+    "2": {
+      "temperature": 1.5216577845537576,
+      "val_loss": 0.19873172044754028
+    }
+  },
+  "min_confidence": 0.7,
+  "split_seed": 42
+}

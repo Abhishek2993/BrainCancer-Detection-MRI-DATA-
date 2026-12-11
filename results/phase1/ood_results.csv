@@ -1,0 +1,21 @@
+OOD set,score,AUROC,FPR@95TPR,OOD accepted
+CIFAR-10 (colour),MSP,0.7399540929203541,0.819,0.849
+CIFAR-10 (colour),Energy,0.8710165929203539,0.631,0.607
+CIFAR-10 (colour),-Epistemic,0.7405011061946902,0.778,0.785
+CIFAR-10 (colour),Mahalanobis,1.0,0.0,0.0
+CIFAR-10 (grayscale),MSP,0.7419917035398229,0.832,0.861
+CIFAR-10 (grayscale),Energy,0.8771139380530975,0.608,0.586
+CIFAR-10 (grayscale),-Epistemic,0.7517063053097344,0.779,0.788
+CIFAR-10 (grayscale),Mahalanobis,1.0,0.0,0.0
+Gaussian noise,MSP,0.7426364306784661,1.0,1.0
+Gaussian noise,Energy,0.8709660766961651,0.9933333333333333,0.97
+Gaussian noise,-Epistemic,0.7778060471976401,0.99,0.9933333333333333
+Gaussian noise,Mahalanobis,1.0,0.0,0.0
+Figshare pituitary (unseen tumour type),MSP,0.6411236797031116,0.921505376344086,0.9290322580645162
+Figshare pituitary (unseen tumour type),Energy,0.7114128366162337,0.8387096774193549,0.8236559139784946
+Figshare pituitary (unseen tumour type),-Epistemic,0.6396683794842516,0.9268817204301075,0.9365591397849462
+Figshare pituitary (unseen tumour type),Mahalanobis,0.9998203920449138,0.0,0.0
+Figshare glioma+meningioma (should be ACCEPTED),MSP,,,0.801125703564728
+Figshare glioma+meningioma (should be ACCEPTED),Energy,,,0.5689493433395872
+Figshare glioma+meningioma (should be ACCEPTED),-Epistemic,,,0.8105065666041276
+Figshare glioma+meningioma (should be ACCEPTED),Mahalanobis,,,0.05065666041275797

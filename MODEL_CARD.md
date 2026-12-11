@@ -1,6 +1,6 @@
 # Model card: BCDC brain-tumour MRI classifier
 
-*Following the structure of "Model Cards for Model Reporting" (Mitchell et al., 2019). The numbers come from the first full run of the notebooks (Phase 0 on 2026-12-09, Phase 1 on 2026-12-11; CPU only, 4 vCPUs, TensorFlow 2.22). The raw files are in [`results/`](results/).*
+*Following the structure of "Model Cards for Model Reporting" (Mitchell et al., 2019). The numbers come from the first full run of the notebooks (Phase 0 on 2026-12-09, Phases 1 and 2 on 2026-12-11; CPU only, 4 vCPUs, TensorFlow 2.22). The raw files are in [`results/`](results/).*
 
 ## Model details
 
@@ -72,6 +72,13 @@ Accuracy is not enough for this task. Missing a glioma is costlier than a false 
 - **OOD gate.** It accepted 0% of CIFAR-10 photos, noise and Figshare pituitary slices, but also only 5.1% of valid Figshare glioma/meningioma slices, and it wrongly rejected 5.8% of internal test images. It flags dataset shift, so it rejects most scans from a new hospital.
 - **Grad-CAM.** Pointing game 0.143 against tumour masks, below a centre-prior baseline (0.218) and above random (0.043). The heatmaps do not show that the evidence lies on the tumour.
 - **Selective classification.** Referring the 10% least confident cases lowers the error on the rest from 3.65% to 1.35%.
+
+**Edge variants (Phase 2, one seed per backbone, internal test only):**
+
+- The selected edge model, MobileNetV3-Large FP16, reached 97.7% accuracy at 6.09 MB. It has **not** been validated on Figshare.
+- Full INT8 quantisation cost 1.2 points for MobileNetV2, but 9.2 for EfficientNetB0, 18.7 for MobileNetV3-Small and 28.1 for MobileNetV3-Large.
+- Reusing FP32 conformal thresholds after INT8 quantisation dropped coverage to as low as 1.3%. After recalibration it was 89.8–93.4%.
+- Latency was measured on a cloud CPU, not on an edge device. No Raspberry Pi / Jetson run has been done yet.
 
 The full tables are in the README's Results section and in [`results/`](results/).
 
